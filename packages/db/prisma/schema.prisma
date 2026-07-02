@@ -1,0 +1,446 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum OrderStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+  REFUNDED
+}
+
+enum ESimStatus {
+  PENDING
+  ACTIVE
+  EXPIRED
+}
+
+enum TopUpStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+enum DiscountType {
+  FIXED
+  PERCENTAGE
+}
+
+enum ReferralStatus {
+  PENDING
+  EARNED
+  PAID
+}
+
+enum TransactionType {
+  PAYMENT
+  REFUND
+  TOPUP
+}
+
+enum TransactionStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+enum PlanType {
+  COUNTRY
+  REGIONAL
+  GLOBAL
+}
+
+model User {
+  id            String    @id @default(uuid()) @db.Uuid
+  name          String?
+  email         String    @unique
+  passwordHash  String?   @map("password_hash")
+  avatar        String?   @map("avatar_url")
+  role          Role      @default(USER)
+  emailVerified DateTime? @map("email_verified")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  accounts      Account[]
+  sessions      Session[]
+  refreshTokens RefreshToken[]
+  orders        Order[]
+  esims         ESim[]
+  transactions  Transaction[]
+  affiliate     Affiliate?
+  referralsMade Referral[]    @relation("Referrer")
+  referralsRecv Referral[]    @relation("ReferredUser")
+
+  @@map("users")
+}
+
+model Country {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  isoCode     String   @unique @map("iso_code")
+  flag        String?
+  slug        String   @unique
+  description String?
+  heroImage   String?  @map("hero_image")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  plans       Plan[]
+
+  @@map("countries")
+}
+
+model Region {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  slug        String   @unique
+  description String?
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  plans       Plan[]
+
+  @@map("regions")
+}
+
+model Plan {
+  id                  String   @id @default(uuid()) @db.Uuid
+  name                String
+  slug                String   @unique
+  description         String?
+  planType            PlanType @default(COUNTRY) @map("plan_type")
+  dataAmount          Int      @map("data_amount") // stored in MB (e.g. 10240 for 10GB)
+  dataUnit            String   @default("GB") @map("data_unit") // e.g. "MB" or "GB"
+  validityDays        Int      @map("validity_days")
+  networkType         String   @default("4G/5G") @map("network_type") // e.g. "5G", "4G"
+  price               Int      @map("price_cents") // stored in cents (e.g. 1500 for $15.00)
+  currency            String   @default("USD")
+  providerId          String   @map("provider_id")
+  activationType      String   @default("INSTANT") @map("activation_type")
+  coverageDescription String?  @map("coverage_description")
+  isPopular           Boolean  @default(false) @map("is_popular")
+  isFeatured          Boolean  @default(false) @map("is_featured")
+  isActive            Boolean  @default(true) @map("is_active")
+
+  countryId           String?  @map("country_id") @db.Uuid
+  country             Country? @relation(fields: [countryId], references: [id], onDelete: SetNull)
+
+  regionId            String?  @map("region_id") @db.Uuid
+  region              Region?  @relation(fields: [regionId], references: [id], onDelete: SetNull)
+
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  orders              Order[]
+
+  @@index([countryId])
+  @@index([regionId])
+  @@map("plans")
+}
+
+model Order {
+  id                    String        @id @default(uuid()) @db.Uuid
+  orderNumber           String        @unique @map("order_number")
+
+  userId                String        @map("user_id") @db.Uuid
+  user                  User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  planId                String        @map("plan_id") @db.Uuid
+  plan                  Plan          @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  totalAmount           Int           @map("total_amount") // stored in cents
+  currency              String        @default("USD")
+  status                OrderStatus   @default(PENDING)
+  paymentStatus         PaymentStatus @default(UNPAID) @map("payment_status")
+  stripeSessionId       String?       @unique @map("stripe_session_id")
+  stripePaymentIntentId String?       @unique @map("stripe_payment_intent_id")
+  razorpayOrderId       String?       @unique @map("razorpay_order_id")
+  razorpayPaymentId     String?       @unique @map("razorpay_payment_id")
+  razorpaySignature     String?       @map("razorpay_signature")
+
+  couponId              String?       @map("coupon_id") @db.Uuid
+  coupon                Coupon?       @relation(fields: [couponId], references: [id], onDelete: SetNull)
+
+  createdAt             DateTime      @default(now()) @map("created_at")
+  updatedAt             DateTime      @updatedAt @map("updated_at")
+
+  esims                 ESim[]
+  transactions          Transaction[]
+
+  @@index([userId])
+  @@index([planId])
+  @@index([couponId])
+  @@map("orders")
+}
+
+model ESim {
+  id                String     @id @default(uuid()) @db.Uuid
+
+  orderId           String     @map("order_id") @db.Uuid
+  order             Order      @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  userId            String     @map("user_id") @db.Uuid
+  user              User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  iccid             String     @unique
+  qrCodeUrl         String?    @map("qr_code_url")
+  activationCode    String?    @map("activation_code")
+  providerReference String?    @map("provider_reference")
+  activationStatus  ESimStatus @default(PENDING) @map("activation_status")
+  expiryDate        DateTime?  @map("expiry_date")
+
+  createdAt         DateTime   @default(now()) @map("created_at")
+  updatedAt         DateTime   @updatedAt @map("updated_at")
+
+  topups            TopUp[]
+
+  @@index([orderId])
+  @@index([userId])
+  @@map("esims")
+}
+
+model TopUp {
+  id        String      @id @default(uuid()) @db.Uuid
+
+  esimId    String      @map("esim_id") @db.Uuid
+  esim      ESim        @relation(fields: [esimId], references: [id], onDelete: Cascade)
+
+  amount    Int         // stored in cents
+  currency  String      @default("USD")
+  status    TopUpStatus @default(PENDING)
+
+  createdAt DateTime    @default(now()) @map("created_at")
+  updatedAt DateTime    @updatedAt @map("updated_at")
+
+  @@index([esimId])
+  @@map("topups")
+}
+
+model Coupon {
+  id            String       @id @default(uuid()) @db.Uuid
+  code          String       @unique
+  discountType  DiscountType @map("discount_type")
+  discountValue Int          @map("discount_value") // percentage (1-100) or cents (e.g. 500 for $5.00)
+  expiresAt     DateTime?    @map("expires_at")
+  maxUsage      Int?         @map("max_usage")
+  currentUsage  Int          @default(0) @map("current_usage")
+  isActive      Boolean      @default(true) @map("is_active")
+
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  orders        Order[]
+
+  @@map("coupons")
+}
+
+model Referral {
+  id             String         @id @default(uuid()) @db.Uuid
+
+  referrerId     String         @map("referrer_id") @db.Uuid
+  referrer       User           @relation("Referrer", fields: [referrerId], references: [id], onDelete: Cascade)
+
+  referredUserId String         @unique @map("referred_user_id") @db.Uuid
+  referredUser   User           @relation("ReferredUser", fields: [referredUserId], references: [id], onDelete: Cascade)
+
+  rewardAmount   Int            @map("reward_amount") // stored in cents
+  status         ReferralStatus @default(PENDING)
+
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  @@index([referrerId])
+  @@map("referrals")
+}
+
+model Affiliate {
+  id             String   @id @default(uuid()) @db.Uuid
+
+  userId         String   @unique @map("user_id") @db.Uuid
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  referralCode   String   @unique @map("referral_code")
+  commissionRate Float    @default(0.0) @map("commission_rate") // commission percentage (e.g., 0.15 for 15%)
+  totalEarnings  Int      @default(0) @map("total_earnings") // stored in cents
+
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@map("affiliates")
+}
+
+model Transaction {
+  id              String            @id @default(uuid()) @db.Uuid
+
+  userId          String            @map("user_id") @db.Uuid
+  user            User              @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  orderId         String?           @map("order_id") @db.Uuid
+  order           Order?            @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  provider        String            // Payment provider, e.g. "STRIPE", "PAYPAL"
+  amount          Int               // stored in cents
+  currency        String            @default("USD")
+  transactionType TransactionType   @map("transaction_type")
+  status          TransactionStatus @default(PENDING)
+
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@index([orderId])
+  @@map("transactions")
+}
+
+model Account {
+  id                String  @id @default(uuid()) @db.Uuid
+  userId            String  @map("user_id") @db.Uuid
+  type              String
+  provider          String
+  providerAccountId String  @map("provider_account_id")
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(uuid()) @db.Uuid
+  sessionToken String   @unique @map("session_token")
+  userId       String   @map("user_id") @db.Uuid
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  token     String   @unique
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model AnalyticsEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   // user_registered, plan_viewed, checkout_started, payment_completed, esim_provisioned, esim_activated, topup_completed
+  userId      String?  @map("user_id") @db.Uuid
+  anonymousId String?  @map("anonymous_id")
+  properties  Json     // Any additional event parameters like plan_id, price, country, referrer etc.
+  traceId     String?  @map("trace_id")
+  sessionId   String?  @map("session_id")
+  ipAddress   String?  @map("ip_address")
+  userAgent   String?  @map("user_agent")
+  countryCode String?  @map("country_code")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([name])
+  @@index([userId])
+  @@index([createdAt])
+  @@map("analytics_events")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid // Admin/User ID initiating the action
+  action     String   // LOGIN, LOGOUT, ADMIN_ACTION, REFUND, PROVISIONING_ACTION
+  targetId   String?  @map("target_id")         // ID of the target object modified (e.g. orderId, esimId)
+  targetType String?  @map("target_type")       // e.g. "Order", "ESim", "User"
+  ipAddress  String?  @map("ip_address")
+  userAgent  String?  @map("user_agent")
+  payload    Json     // Detailed action metadata, diffs or arguments
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([action])
+  @@index([actorId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model SystemMetric {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   // api_request_latency, db_query_duration, provider_response_time, queue_processing_time
+  value     Float
+  labels    Json     // labels like { path: "/v1/checkout", method: "POST", status: "200", provider: "telna" }
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([name])
+  @@index([createdAt])
+  @@map("system_metrics")
+}
+
+model Alert {
+  id          String    @id @default(uuid()) @db.Uuid
+  title       String
+  description String
+  severity    String    // CRITICAL, MEDIUM, LOW
+  source      String    // e.g. "Database", "Provider API", "Auth Service"
+  status      String    // TRIGGERED, ACKNOWLEDGED, RESOLVED
+  resolvedAt  DateTime? @map("resolved_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@index([severity])
+  @@index([status])
+  @@index([createdAt])
+  @@map("alerts")
+}
+
+model NotificationLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String?  @map("user_id") @db.Uuid
+  type         String   // EMAIL, SMS, PUSH
+  recipient    String   // Email address, phone number or device token
+  title        String?
+  status       String   // SENT, DELIVERED, FAILED
+  provider     String   // e.g. "SES", "TWILIO"
+  errorMessage String?  @map("error_message")
+  traceId      String?  @map("trace_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("notification_logs")
+}
+

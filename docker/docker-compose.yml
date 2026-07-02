@@ -1,0 +1,23 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: birdsim-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: birdsim_user
+      POSTGRES_PASSWORD: birdsim_password
+      POSTGRES_DB: birdsim_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U birdsim_user -d birdsim_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+    driver: local

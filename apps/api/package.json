@@ -1,0 +1,29 @@
+{
+  "name": "@birdsim/api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "bun --watch src/index.ts",
+    "build": "bun build ./src/index.ts --outdir ./dist --target node",
+    "start": "bun run src/index.ts",
+    "lint": "eslint src"
+  },
+  "dependencies": {
+    "@birdsim/db": "workspace:*",
+    "@birdsim/types": "workspace:*",
+    "@elysiajs/cors": "^1.0.2",
+    "@elysiajs/jwt": "^1.0.2",
+    "@elysiajs/swagger": "^1.0.4",
+    "bcryptjs": "^2.4.3",
+    "elysia": "^1.0.12",
+    "jose": "^5.4.0",
+    "razorpay": "^2.9.6",
+    "stripe": "^22.2.3"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@birdsim/eslint-config": "workspace:*",
+    "@birdsim/tsconfig": "workspace:*",
+    "@types/node": "^20.12.12"
+  }
+}
